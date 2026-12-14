@@ -26,7 +26,10 @@ app.get("/api/telemetry", async (req, res) => {
       mqttService.readRetained(mqttService.topics.status),
     ]);
     if (!rawTel) {
-      return res.status(404).json({ error: "No telemetry received from ESP32 yet" });
+      return res.json({
+        status: rawStatus || mqttService.store.deviceStatus || "offline",
+        data: null,
+      });
     }
     res.json({
       status: rawStatus || "unknown",

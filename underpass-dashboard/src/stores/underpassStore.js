@@ -44,9 +44,13 @@ export const useUnderpassStore = defineStore('underpass', {
       this.loading = true
       try {
         const res = await underpassApi.getTelemetry()
-        this.deviceStatus = res.status
-        if (res.data) this.telemetry = res.data
-        this.error = ''
+        this.deviceStatus = res.status || 'offline'
+        if (res.data) {
+          this.telemetry = res.data
+          this.error = ''
+        } else {
+          this.error = 'Waiting for ESP32 telemetry packet...'
+        }
       } catch (err) {
         this.error = 'Cannot reach Underpass API: ' + err.message
       } finally {
