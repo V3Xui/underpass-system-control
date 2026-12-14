@@ -1,0 +1,14 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.vercel/
+
+# Environment variables (keeps EMQX passwords private)
+.env
+.env.*
+!.env.development
+!.env.production
+
+# OS & editor files
+.DS_Store
+Thumbs.db
