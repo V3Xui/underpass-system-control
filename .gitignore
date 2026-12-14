@@ -6,8 +6,6 @@ dist/
 # Environment variables (keeps EMQX passwords private)
 .env
 .env.*
-.env.development
-.env.production
 
 # OS & editor files
 .DS_Store
