@@ -13,7 +13,7 @@ const modes = [
 <template>
   <div class="card h-100 shadow-sm">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-water me-2 text-primary"></i>Flood & Water Level Monitor</span>
+      <span>Flood & Water Level Monitor</span>
       <span class="badge" :class="store.waterLevelInfo.badge">
         {{ store.waterLevelInfo.label }}
       </span>
@@ -62,7 +62,7 @@ const modes = [
 
       <!-- Water Demo Mode Buttons -->
       <div>
-        <label class="form-label small text-muted fw-semibold">Water Level Override / Demo</label>
+        <label class="form-label small text-muted fw-semibold">Water Level Override</label>
         <div class="btn-group w-100" role="group">
           <button
             v-for="m in modes"

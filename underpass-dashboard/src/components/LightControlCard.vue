@@ -6,7 +6,7 @@ const store = useUnderpassStore()
 <template>
   <div class="card h-100 shadow-sm">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-lightbulb-fill me-2 text-warning"></i>Underpass Interior Lights</span>
+      <span>Underpass Interior Lights</span>
       <span class="badge" :class="store.telemetry.lightsOn ? 'text-bg-warning' : 'text-bg-secondary'">
         {{ store.telemetry.lightsOn ? 'LIGHTS ON' : 'LIGHTS OFF' }}
       </span>
@@ -41,7 +41,7 @@ const store = useUnderpassStore()
             :class="!store.telemetry.manualLightsOn ? 'btn-primary' : 'btn-outline-primary'"
             @click="store.updateControl({ manualLightsOn: false })"
           >
-            <i class="bi bi-brightness-alt-high me-1"></i>Auto (LDR Sensor)
+            Auto (LDR Sensor)
           </button>
           <button
             type="button"
@@ -49,7 +49,7 @@ const store = useUnderpassStore()
             :class="store.telemetry.manualLightsOn ? 'btn-warning' : 'btn-outline-warning'"
             @click="store.updateControl({ manualLightsOn: true })"
           >
-            <i class="bi bi-lightbulb-fill me-1"></i>Force Lights ON
+            Force Lights ON
           </button>
         </div>
       </div>

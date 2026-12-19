@@ -6,7 +6,7 @@ const store = useUnderpassStore()
 <template>
   <div class="card h-100 shadow-sm">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-cone-striped me-2 text-danger"></i>Underpass Barrier Gates</span>
+      <span>Underpass Barrier Gates</span>
       <span class="badge" :class="store.telemetry.gatesClosed ? 'text-bg-danger' : 'text-bg-success'">
         {{ store.telemetry.gatesClosed ? 'CLOSED (90° / 90°)' : 'OPEN (180° / 0°)' }}
       </span>
@@ -36,16 +36,14 @@ const store = useUnderpassStore()
             class="btn"
             :class="!store.telemetry.manualGateClosed ? 'btn-success' : 'btn-outline-success'"
             @click="store.updateControl({ manualGateClosed: false })"
-          >
-            <i class="bi bi-arrow-repeat me-1"></i>Auto (Flood Trigger)
-          </button>
+          >Auto (Flood Trigger)</button>
           <button
             type="button"
             class="btn"
             :class="store.telemetry.manualGateClosed ? 'btn-danger' : 'btn-outline-danger'"
             @click="store.updateControl({ manualGateClosed: true })"
           >
-            <i class="bi bi-lock-fill me-1"></i>Force Close Gates
+            Force Close Gates
           </button>
         </div>
       </div>
