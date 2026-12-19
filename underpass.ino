@@ -7,10 +7,10 @@
 // --- WIFI & EMQX CREDENTIALS ---
 const char* WIFI_SSID     = "";
 const char* WIFI_PASSWORD = "";
-const char* MQTT_HOST     = "w78f8271.aka.us-east-1.emqxsl.com";
+const char* MQTT_HOST     = "";
 const int   MQTT_PORT     = 8883;
-const char* MQTT_USERNAME = "admin";
-const char* MQTT_PASSWORD = "Admin123+";
+const char* MQTT_USERNAME = "";
+const char* MQTT_PASSWORD = "";
 const String TOPIC_BASE   = "pup/cpe/underpass";
 
 String topicTelemetry = TOPIC_BASE + "/telemetry";
