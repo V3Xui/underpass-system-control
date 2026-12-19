@@ -5,8 +5,8 @@
 #include <ESP32Servo.h>
 
 // --- WIFI & EMQX CREDENTIALS ---
-const char* WIFI_SSID     = "MyHome_Guest";
-const char* WIFI_PASSWORD = "TfKr7@6iUQDUPN";
+const char* WIFI_SSID     = "";
+const char* WIFI_PASSWORD = "";
 const char* MQTT_HOST     = "w78f8271.aka.us-east-1.emqxsl.com";
 const int   MQTT_PORT     = 8883;
 const char* MQTT_USERNAME = "admin";
@@ -40,6 +40,11 @@ const int LED_SIDE_B_LOW  = 13; // LED 6
 const int LED_SIDE_B_MED  = 14; // LED 7
 const int LED_SIDE_B_HIGH = 27; // LED 8
 
+const int WATER_LED_PINS[2][3] = {
+  { LED_SIDE_A_LOW, LED_SIDE_A_MED, LED_SIDE_A_HIGH },
+  { LED_SIDE_B_LOW, LED_SIDE_B_MED, LED_SIDE_B_HIGH },
+};
+
 // Manual Override Buttons (Wired directly between GPIO and GND)
 const int BTN_GATE_PIN  = 32; // Button 1: Manual Gate Toggle
 const int BTN_LIGHT_PIN = 33; // Button 2: Manual Underpass Light Toggle
@@ -64,6 +69,20 @@ const int GATE1_CLOSED_ANGLE = 90;
 const int GATE2_OPEN_ANGLE   = 0;
 const int GATE2_CLOSED_ANGLE = 90;
 
+// Timing Constants
+const unsigned long PUBLISH_INTERVAL = 2000;
+const unsigned long DEBOUNCE_MS      = 200;
+
+// --- STRUCTS ---
+struct Button {
+  int pin;
+  bool lastState;
+  unsigned long lastPressMs;
+};
+
+// Explicit prototype avoids Arduino IDE auto-prototype ordering errors with custom structs
+bool buttonPressed(Button& btn);
+
 // --- OBJECTS & VARIABLES ---
 WiFiClientSecure espClient;
 PubSubClient mqttClient(espClient);
@@ -75,12 +94,12 @@ bool manualLightsOn   = false;
 int  manualWaterDemo  = 0; // 0 = Auto Sensor, 1 = Low, 2 = Med, 3 = High
 
 // Resting state is HIGH due to internal pull-up resistors (Pressed = LOW)
-bool lastBtnGateState  = HIGH;
-bool lastBtnLightState = HIGH;
-bool lastBtnWaterState = HIGH;
+Button btnGate  = { BTN_GATE_PIN,  HIGH, 0 };
+Button btnLight = { BTN_LIGHT_PIN, HIGH, 0 };
+Button btnWater = { BTN_WATER_PIN, HIGH, 0 };
+Button* allButtons[] = { &btnGate, &btnLight, &btnWater };
 
 unsigned long lastPublishMs = 0;
-const unsigned long PUBLISH_INTERVAL = 2000;
 
 void setup() {
   Serial.begin(115200);
@@ -93,18 +112,17 @@ void setup() {
   pinMode(LED_LIGHT_1, OUTPUT);
   pinMode(LED_LIGHT_2, OUTPUT);
 
-  // Water Level LED Pins
-  pinMode(LED_SIDE_A_LOW,  OUTPUT);
-  pinMode(LED_SIDE_A_MED,  OUTPUT);
-  pinMode(LED_SIDE_A_HIGH, OUTPUT);
-  pinMode(LED_SIDE_B_LOW,  OUTPUT);
-  pinMode(LED_SIDE_B_MED,  OUTPUT);
-  pinMode(LED_SIDE_B_HIGH, OUTPUT);
+  // Water Level LED Pins (Side A & Side B)
+  for (int side = 0; side < 2; side++) {
+    for (int lvl = 0; lvl < 3; lvl++) {
+      pinMode(WATER_LED_PINS[side][lvl], OUTPUT);
+    }
+  }
 
   // Buttons with internal pull-up resistors (Unpressed = HIGH, Pressed = LOW)
-  pinMode(BTN_GATE_PIN,  INPUT_PULLUP);
-  pinMode(BTN_LIGHT_PIN, INPUT_PULLUP);
-  pinMode(BTN_WATER_PIN, INPUT_PULLUP);
+  for (Button* btn : allButtons) {
+    pinMode(btn->pin, INPUT_PULLUP);
+  }
 
   // Attach both servos
   gate1.attach(SERVO1_PIN);
@@ -126,13 +144,15 @@ void loop() {
   mqttClient.loop();
   handleButtons();
 
+  // Always read physical ultrasonic distance so telemetry stays live even in demo mode
+  long distance = getUltrasonicDistance();
+
   // 1. DETERMINE WATER LEVEL (0 = Dry, 1 = Low, 2 = Med, 3 = High)
   int currentWaterLevel = 0;
 
   if (manualWaterDemo > 0) {
     currentWaterLevel = manualWaterDemo;
   } else {
-    long distance = getUltrasonicDistance();
     if (distance > 0 && distance <= DIST_LEVEL_3) {
       currentWaterLevel = 3; // 9 cm, 8 cm, or lower -> 3 lights, gates closed
     } else if (distance == DIST_LEVEL_2) {
@@ -153,13 +173,16 @@ void loop() {
   // 3. CONTROL UNDERPASS LIGHTS (Turn on when Dark OR Manual Light Button)
   int ldrValue = analogRead(LDR_PIN);
   bool isDark = (ldrValue < LDR_DARK_THRESHOLD);
+  bool lightsOn = isDark || manualLightsOn;
 
-  if (isDark || manualLightsOn) {
-    digitalWrite(LED_LIGHT_1, HIGH);
-    digitalWrite(LED_LIGHT_2, HIGH);
-  } else {
-    digitalWrite(LED_LIGHT_1, LOW);
-    digitalWrite(LED_LIGHT_2, LOW);
+  digitalWrite(LED_LIGHT_1, lightsOn ? HIGH : LOW);
+  digitalWrite(LED_LIGHT_2, lightsOn ? HIGH : LOW);
+
+  // 4. PUBLISH TELEMETRY EVERY 2 SECONDS
+  unsigned long now = millis();
+  if (now - lastPublishMs >= PUBLISH_INTERVAL) {
+    lastPublishMs = now;
+    publishTelemetry(distance, currentWaterLevel, shouldCloseGates, ldrValue, lightsOn);
   }
 
   delay(25);
@@ -179,7 +202,6 @@ void connectWiFi() {
 
 void reconnectMqtt() {
   while (!mqttClient.connected()) {
-    mqttClient.setBufferSize(512);
     String clientId = "esp32-underpass-" + String(random(0xffff), HEX);
     if (mqttClient.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD,
                            topicStatus.c_str(), 1, true, "offline")) {
@@ -243,51 +265,40 @@ void setGates(bool close) {
   }
 }
 
-void handleButtons() {
-  bool btnGate  = digitalRead(BTN_GATE_PIN);
-  bool btnLight = digitalRead(BTN_LIGHT_PIN);
-  bool btnWater = digitalRead(BTN_WATER_PIN);
+bool buttonPressed(Button& btn) {
+  bool current = digitalRead(btn.pin);
+  unsigned long now = millis();
+  bool triggered = (current == LOW && btn.lastState == HIGH &&
+                    (now - btn.lastPressMs >= DEBOUNCE_MS));
+  if (triggered) btn.lastPressMs = now;
+  btn.lastState = current;
+  return triggered;
+}
 
-  // Button 1: Manual Gate Toggle (Detects HIGH -> LOW transition)
-  if (btnGate == LOW && lastBtnGateState == HIGH) {
+void handleButtons() {
+  if (buttonPressed(btnGate)) {
     manualGateClosed = !manualGateClosed;
     Serial.println(manualGateClosed ? "Gate: Manual CLOSED" : "Gate: AUTO");
-    delay(200);
   }
 
-  // Button 2: Manual Underpass Light Toggle (Detects HIGH -> LOW transition)
-  if (btnLight == LOW && lastBtnLightState == HIGH) {
+  if (buttonPressed(btnLight)) {
     manualLightsOn = !manualLightsOn;
     Serial.println(manualLightsOn ? "Lights: Manual ON" : "Lights: AUTO");
-    delay(200);
   }
 
-  // Button 3: Cycle Water Levels (Auto -> Low -> Med -> High -> Auto)
-  if (btnWater == LOW && lastBtnWaterState == HIGH) {
-    manualWaterDemo++;
-    if (manualWaterDemo > 3) {
-      manualWaterDemo = 0;
-    }
+  if (buttonPressed(btnWater)) {
+    manualWaterDemo = (manualWaterDemo + 1) % 4;
     Serial.print("Water Demo Mode: ");
     Serial.println(manualWaterDemo);
-    delay(200);
   }
-
-  lastBtnGateState  = btnGate;
-  lastBtnLightState = btnLight;
-  lastBtnWaterState = btnWater;
 }
 
 void updateWaterLEDs(int level) {
-  // Side A (LEDs 3, 4, 5)
-  digitalWrite(LED_SIDE_A_LOW,  level >= 1 ? HIGH : LOW);
-  digitalWrite(LED_SIDE_A_MED,  level >= 2 ? HIGH : LOW);
-  digitalWrite(LED_SIDE_A_HIGH, level >= 3 ? HIGH : LOW);
-
-  // Side B (LEDs 6, 7, 8)
-  digitalWrite(LED_SIDE_B_LOW,  level >= 1 ? HIGH : LOW);
-  digitalWrite(LED_SIDE_B_MED,  level >= 2 ? HIGH : LOW);
-  digitalWrite(LED_SIDE_B_HIGH, level >= 3 ? HIGH : LOW);
+  for (int side = 0; side < 2; side++) {
+    for (int lvl = 0; lvl < 3; lvl++) {
+      digitalWrite(WATER_LED_PINS[side][lvl], level >= (lvl + 1) ? HIGH : LOW);
+    }
+  }
 }
 
 // Takes 5 readings spaced 5ms apart and averages only valid pings
