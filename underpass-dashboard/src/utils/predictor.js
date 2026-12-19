@@ -247,7 +247,7 @@ export function computePredictions(history, latest) {
         title: 'Pre-Emptive Gate Closure',
         reason: `Water rising at +${waterRatePerMin.toFixed(
           1,
-        )} cm/min. Projected to reach ≤ 9 cm in ~${Math.round(etaToCriticalSec)}s.`,
+        )} cm/min. Projected to reach ≤ ${THRESHOLDS.LEVEL_3_CM} cm in ~${Math.round(etaToCriticalSec)}s.`,
         actionLabel: 'Close Gates Now (90°)',
         command: { manualGateClosed: true },
         autoApply: true,

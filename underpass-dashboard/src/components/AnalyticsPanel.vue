@@ -8,7 +8,6 @@ const store = useUnderpassStore()
 const summary = computed(() => store.analyticsSummary)
 const pred = computed(() => store.predictions)
 
-const distSamples = computed(() => store.history.slice(-30).filter((s) => s.distanceCm >= 0))
 const distValues = computed(() =>
   store.history
     .slice(-30)
@@ -26,7 +25,6 @@ const distThresholds = [
   },
 ]
 
-const ldrSamples = computed(() => store.history.slice(-30))
 const ldrValues = computed(() => store.history.slice(-30).map((s) => s.ldrValue))
 const ldrThresholds = [
   { value: THRESHOLDS.LDR_DARK, label: String(THRESHOLDS.LDR_DARK), color: '#fd7e14', width: 1.5 },

@@ -17,7 +17,7 @@ app.get("/api/telemetry", async (req, res) => {
   if (mqttService.store.latest) {
     return res.json({
       status: mqttService.store.deviceStatus,
-      data: mqttService.formatTelemetry(rawTel),
+      data: mqttService.store.latest,
     });
   }
   try {
@@ -33,7 +33,7 @@ app.get("/api/telemetry", async (req, res) => {
     }
     res.json({
       status: rawStatus || "unknown",
-      data: JSON.parse(rawTel),
+      data: mqttService.formatTelemetry(rawTel),
     });
   } catch (err) {
     res.status(502).json({ error: "Broker error: " + err.message });
