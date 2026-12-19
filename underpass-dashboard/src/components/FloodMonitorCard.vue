@@ -1,19 +1,16 @@
 <script setup>
 import { useUnderpassStore } from '../stores/underpassStore'
-const store = useUnderpassStore()
+import { PIN_LABELS, WATER_LEVELS, WATER_DEMO_MODES } from '../config/underPassConfig'
 
-const modes = [
-  { value: 0, label: 'Auto Sensor' },
-  { value: 1, label: 'Lvl 1 (Low)' },
-  { value: 2, label: 'Lvl 2 (Med)' },
-  { value: 3, label: 'Lvl 3 (Flood)' },
-]
+const store = useUnderpassStore()
+const sides = [PIN_LABELS.SIDE_A, PIN_LABELS.SIDE_B]
+const beaconLevels = WATER_LEVELS.slice(1) // LOW, MED, HIGH
 </script>
 
 <template>
   <div class="card h-100 shadow-sm">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-      <span>Flood & Water Level Monitor</span>
+      <span><i class="bi bi-water me-2 text-primary"></i>Flood & Water Level Monitor</span>
       <span class="badge" :class="store.waterLevelInfo.badge">
         {{ store.waterLevelInfo.label }}
       </span>
@@ -39,22 +36,18 @@ const modes = [
 
       <!-- Side A & Side B Beacons -->
       <div class="row g-2">
-        <div class="col-6" v-for="side in ['Side A (GPIO 21/17/16)', 'Side B (GPIO 13/14/27)']" :key="side">
+        <div class="col-6" v-for="side in sides" :key="side">
           <div class="p-2 border rounded text-center">
             <small class="text-muted d-block mb-2">{{ side }}</small>
             <div class="d-flex justify-content-center gap-2">
               <span
+                v-for="lvl in beaconLevels"
+                :key="lvl.level"
                 class="badge rounded-pill"
-                :class="store.telemetry.waterLevel >= 1 ? 'text-bg-success' : 'text-bg-secondary opacity-25'"
-              >LOW</span>
-              <span
-                class="badge rounded-pill"
-                :class="store.telemetry.waterLevel >= 2 ? 'text-bg-warning' : 'text-bg-secondary opacity-25'"
-              >MED</span>
-              <span
-                class="badge rounded-pill"
-                :class="store.telemetry.waterLevel >= 3 ? 'text-bg-danger' : 'text-bg-secondary opacity-25'"
-              >HIGH</span>
+                :class="store.telemetry.waterLevel >= lvl.level ? lvl.badge : 'text-bg-secondary opacity-25'"
+              >
+                {{ lvl.shortLabel }}
+              </span>
             </div>
           </div>
         </div>
@@ -62,18 +55,18 @@ const modes = [
 
       <!-- Water Demo Mode Buttons -->
       <div>
-        <label class="form-label small text-muted fw-semibold">Water Level Override</label>
-        <div class="btn-group w-100" role="group">
-          <button
-            v-for="m in modes"
-            :key="m.value"
-            type="button"
-            class="btn btn-sm"
-            :class="store.telemetry.manualWaterDemo === m.value ? 'btn-primary' : 'btn-outline-primary'"
-            @click="store.updateControl({ manualWaterDemo: m.value })"
-          >
-            {{ m.label }}
-          </button>
+        <label class="form-label small text-muted fw-semibold">Water Level Override / Demo</label>
+        <div class="row g-2">
+          <div v-for="m in WATER_DEMO_MODES" :key="m.value" class="col-6 col-sm-3">
+            <button
+              type="button"
+              class="btn btn-sm w-100 h-100"
+              :class="store.telemetry.manualWaterDemo === m.value ? 'btn-primary' : 'btn-outline-primary'"
+              @click="store.updateControl({ manualWaterDemo: m.value })"
+            >
+              {{ m.label }}
+            </button>
+          </div>
         </div>
       </div>
     </div>

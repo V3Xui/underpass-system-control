@@ -2,12 +2,7 @@ export const WINDOW_SIZE = 15 // ~30s of samples at 2s polling
 export const MIN_SAMPLES = 5  // Wait for 5 readings before predicting
 export const FORECAST_SECONDS = 60
 
-export const THRESHOLDS = {
-  LEVEL_1_CM: 11,
-  LEVEL_2_CM: 10,
-  LEVEL_3_CM: 9,
-  LDR_DARK: 1500,
-}
+import { THRESHOLDS } from '../config/underPassConfig.js'
 
 export function classifyDistance(dist) {
   if (dist <= THRESHOLDS.LEVEL_3_CM) return 3
@@ -204,7 +199,7 @@ export function computePredictions(history, latest) {
         command: { manualLightsOn: true },
         autoApply: true,
       }
-    } else if (latest.manualLightsOn && lastLdr >= 1700 && ldrReg.slope >= 0) {
+    } else if (latest.manualLightsOn && lastLdr >= THRESHOLDS.LDR_BRIGHT_HYSTERESIS && ldrReg.slope >= 0) {
       ledRec = {
         ...ledRec,
         severity: 'info',
@@ -272,7 +267,7 @@ export function computePredictions(history, latest) {
     } else if (
       latest.manualGateClosed &&
       latest.waterLevel === 0 &&
-      lastValidDist >= 12 &&
+      lastValidDist >= THRESHOLDS.LEVEL_0_CM &&
       waterRatePerMin <= 0.2
     ) {
       servoRec = {

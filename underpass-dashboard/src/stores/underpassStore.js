@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { underpassApi } from '../services/api'
+import { DEFAULT_TELEMETRY, WATER_LEVELS, normalizeSample } from '../config/underPassConfig'
 import { computePredictions } from '../utils/predictor'
 
 const STORAGE_KEY = 'underpass_history_v1'
-const MAX_HISTORY = 60 // ~2 minutes at 2s polling (raise if you want longer logs)
+const MAX_HISTORY = 60
 
 function loadHistory() {
   try {
@@ -26,17 +27,7 @@ function saveHistory(list) {
 export const useUnderpassStore = defineStore('underpass', {
   state: () => ({
     deviceStatus: 'unknown',
-    telemetry: {
-      distanceCm: -1,
-      waterLevel: 0,
-      gatesClosed: false,
-      manualGateClosed: false,
-      ldrValue: 0,
-      lightsOn: false,
-      manualLightsOn: false,
-      manualWaterDemo: 0,
-      updatedAt: null,
-    },
+    telemetry: { ...DEFAULT_TELEMETRY },
     history: loadHistory(),
     autoAssistEnabled: false,
     lastAutoCommandAt: 0,
@@ -47,15 +38,7 @@ export const useUnderpassStore = defineStore('underpass', {
   getters: {
     isOnline: (state) => state.deviceStatus === 'online',
 
-    waterLevelInfo: (state) => {
-      const levels = [
-        { label: 'LEVEL 0 - DRY (>= 12 cm)', badge: 'text-bg-primary' },
-        { label: 'LEVEL 1 - LOW WATER (11 cm)', badge: 'text-bg-success' },
-        { label: 'LEVEL 2 - PASS WITH CAUTION (10 cm)', badge: 'text-bg-warning' },
-        { label: 'LEVEL 3 - CRITICAL FLOOD (<= 9 cm)', badge: 'text-bg-danger' },
-      ]
-      return levels[state.telemetry.waterLevel] || levels[0]
-    },
+    waterLevelInfo: (state) => WATER_LEVELS[state.telemetry.waterLevel] || WATER_LEVELS[0],
 
     formattedDistance: (state) =>
       state.telemetry.distanceCm >= 0 ? `${state.telemetry.distanceCm} cm` : 'Out of range',
@@ -95,24 +78,12 @@ export const useUnderpassStore = defineStore('underpass', {
 
   actions: {
     recordSample(data) {
+      if (!this.isOnline) return false
       const last = this.history[this.history.length - 1]
-      // Skip duplicate cached reads when local MQTT timestamp hasn't changed
       if (last && data.updatedAt && last.updatedAt === data.updatedAt) {
         return false
       }
-      const parsedTs = data.updatedAt ? Date.parse(data.updatedAt) : Date.now()
-      this.history.push({
-        ts: Number.isNaN(parsedTs) ? Date.now() : parsedTs,
-        updatedAt: data.updatedAt || null,
-        distanceCm: Number(data.distanceCm ?? -1),
-        waterLevel: Number(data.waterLevel ?? 0),
-        gatesClosed: Boolean(data.gatesClosed),
-        manualGateClosed: Boolean(data.manualGateClosed),
-        ldrValue: Number(data.ldrValue ?? 0),
-        lightsOn: Boolean(data.lightsOn),
-        manualLightsOn: Boolean(data.manualLightsOn),
-        manualWaterDemo: Number(data.manualWaterDemo ?? 0),
-      })
+      this.history.push(normalizeSample(data))
       if (this.history.length > MAX_HISTORY) {
         this.history.splice(0, this.history.length - MAX_HISTORY)
       }
@@ -149,7 +120,7 @@ export const useUnderpassStore = defineStore('underpass', {
 
     async runAutoAssist() {
       const now = Date.now()
-      if (now - this.lastAutoCommandAt < 10000) return // 10s cooldown prevents MQTT spam
+      if (now - this.lastAutoCommandAt < 10000) return
       const nextAction = this.predictions.recommendations.find((r) => r.autoApply && r.command)
       if (!nextAction) return
       this.lastAutoCommandAt = now

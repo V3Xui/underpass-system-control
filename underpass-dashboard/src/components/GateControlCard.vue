@@ -1,14 +1,21 @@
 <script setup>
 import { useUnderpassStore } from '../stores/underpassStore'
+import { SERVO_ANGLES, THRESHOLDS } from '../config/underPassConfig'
+import OverrideToggle from './OverrideToggle.vue'
+
 const store = useUnderpassStore()
 </script>
 
 <template>
   <div class="card h-100 shadow-sm">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-      <span>Underpass Barrier Gates</span>
+      <span><i class="bi bi-cone-striped me-2 text-danger"></i>Underpass Barrier Gates</span>
       <span class="badge" :class="store.telemetry.gatesClosed ? 'text-bg-danger' : 'text-bg-success'">
-        {{ store.telemetry.gatesClosed ? 'CLOSED (90° / 90°)' : 'OPEN (180° / 0°)' }}
+        {{
+          store.telemetry.gatesClosed
+            ? `CLOSED (${SERVO_ANGLES.CLOSED}° / ${SERVO_ANGLES.CLOSED}°)`
+            : `OPEN (${SERVO_ANGLES.GATE_1_OPEN}° / ${SERVO_ANGLES.GATE_2_OPEN}°)`
+        }}
       </span>
     </div>
 
@@ -25,28 +32,20 @@ const store = useUnderpassStore()
       </div>
 
       <p class="small text-muted mb-0">
-        Gates close automatically at <strong>Level 3 (≤ 9 cm)</strong> or when forced closed manually below.
+        Gates close automatically at <strong>Level 3 (≤ {{ THRESHOLDS.LEVEL_3_CM }} cm)</strong> or when forced closed manually below.
       </p>
 
-      <div>
-        <label class="form-label small text-muted fw-semibold">Manual Gate Override</label>
-        <div class="btn-group w-100" role="group">
-          <button
-            type="button"
-            class="btn"
-            :class="!store.telemetry.manualGateClosed ? 'btn-success' : 'btn-outline-success'"
-            @click="store.updateControl({ manualGateClosed: false })"
-          >Auto (Flood Trigger)</button>
-          <button
-            type="button"
-            class="btn"
-            :class="store.telemetry.manualGateClosed ? 'btn-danger' : 'btn-outline-danger'"
-            @click="store.updateControl({ manualGateClosed: true })"
-          >
-            Force Close Gates
-          </button>
-        </div>
-      </div>
+      <OverrideToggle
+        label="Manual Gate Override"
+        :manual-active="store.telemetry.manualGateClosed"
+        auto-text="Auto (Flood Trigger)"
+        auto-icon="bi-arrow-repeat"
+        auto-variant="success"
+        manual-text="Force Close Gates"
+        manual-icon="bi-lock-fill"
+        manual-variant="danger"
+        @change="(val) => store.updateControl({ manualGateClosed: val })"
+      />
     </div>
   </div>
 </template>

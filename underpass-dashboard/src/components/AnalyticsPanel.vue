@@ -1,65 +1,38 @@
 <script setup>
 import { computed } from 'vue'
 import { useUnderpassStore } from '../stores/underpassStore'
-import { THRESHOLDS } from '../utils/predictor'
+import { PIN_LABELS, SEVERITY_STYLES, THRESHOLDS } from '../config/underPassConfig'
+import TrendChart from './TrendChart.vue'
 
 const store = useUnderpassStore()
 const summary = computed(() => store.analyticsSummary)
 const pred = computed(() => store.predictions)
 
-const SVG_W = 600
-const SVG_H = 190
-const PAD = { left: 42, right: 20, top: 16, bottom: 26 }
-const FORECAST_PX = 64
-
-function buildChart(samples, valueFn, minBound, maxBound, forecastValue) {
-  const innerW = SVG_W - PAD.left - PAD.right - FORECAST_PX
-  const innerH = SVG_H - PAD.top - PAD.bottom
-  const vals = samples.map(valueFn)
-  if (forecastValue !== null && forecastValue >= 0) vals.push(forecastValue)
-
-  const lo = Math.min(minBound, ...(vals.length ? vals : [minBound]))
-  const hi = Math.max(maxBound, ...(vals.length ? vals : [maxBound]))
-  const range = Math.max(hi - lo, 1)
-
-  const yPos = (v) => PAD.top + innerH - ((v - lo) / range) * innerH
-  const xPos = (i) =>
-    samples.length <= 1
-      ? PAD.left + innerW / 2
-      : PAD.left + (i / (samples.length - 1)) * innerW
-
-  const pts = samples.map((s, i) => ({ x: xPos(i), y: yPos(valueFn(s)) }))
-  const polyline = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
-  const lastPt = pts[pts.length - 1] || null
-  const forecastPt =
-    lastPt && forecastValue !== null && forecastValue >= 0
-      ? { x: PAD.left + innerW + FORECAST_PX, y: yPos(forecastValue) }
-      : null
-
-  return { lo, hi, yPos, pts, polyline, lastPt, forecastPt, nowX: PAD.left + innerW }
-}
-
 const distSamples = computed(() => store.history.slice(-30).filter((s) => s.distanceCm >= 0))
-const distChart = computed(() =>
-  buildChart(
-    distSamples.value,
-    (s) => s.distanceCm,
-    6,
-    15,
-    pred.value.ready ? pred.value.predictedDist60s : null,
-  ),
+const distValues = computed(() =>
+  store.history
+    .slice(-30)
+    .filter((s) => s.distanceCm >= 0)
+    .map((s) => s.distanceCm),
 )
+const distThresholds = [
+  { value: THRESHOLDS.LEVEL_1_CM, color: '#198754' },
+  { value: THRESHOLDS.LEVEL_2_CM, color: '#ffc107' },
+  {
+    value: THRESHOLDS.LEVEL_3_CM,
+    label: `${THRESHOLDS.LEVEL_3_CM}cm`,
+    color: '#dc3545',
+    width: 1.5,
+  },
+]
 
 const ldrSamples = computed(() => store.history.slice(-30))
-const ldrChart = computed(() =>
-  buildChart(
-    ldrSamples.value,
-    (s) => s.ldrValue,
-    0,
-    4095,
-    pred.value.ready ? pred.value.predictedLdr60s : null,
-  ),
-)
+const ldrValues = computed(() => store.history.slice(-30).map((s) => s.ldrValue))
+const ldrThresholds = [
+  { value: THRESHOLDS.LDR_DARK, label: String(THRESHOLDS.LDR_DARK), color: '#fd7e14', width: 1.5 },
+]
+
+const styleFor = (sev) => SEVERITY_STYLES[sev] || SEVERITY_STYLES.success
 
 const recentRows = computed(() => store.history.slice(-10).reverse())
 
@@ -67,28 +40,6 @@ const iconByCategory = {
   Sensors: '',
   LEDs: '',
   Servos: '',
-}
-
-function borderClass(sev) {
-  if (sev === 'danger') return 'border-danger'
-  if (sev === 'warning') return 'border-warning'
-  if (sev === 'info') return 'border-primary'
-  if (sev === 'secondary') return 'border-secondary'
-  return 'border-success'
-}
-
-function badgeClass(sev) {
-  if (sev === 'danger') return 'text-bg-danger'
-  if (sev === 'warning') return 'text-bg-warning'
-  if (sev === 'info') return 'text-bg-primary'
-  if (sev === 'secondary') return 'text-bg-secondary'
-  return 'text-bg-success'
-}
-
-function btnClass(sev) {
-  if (sev === 'danger') return 'btn-danger'
-  if (sev === 'warning') return 'btn-warning'
-  return 'btn-primary'
 }
 
 function formatTime(ts) {
@@ -154,7 +105,11 @@ function exportCsv() {
               class="fs-4 fw-bold"
               :class="pred.waterRatePerMin > 0.3 ? 'text-danger' : 'text-success'"
             >
-              {{ pred.ready ? `${pred.waterRatePerMin >= 0 ? '+' : ''}${pred.waterRatePerMin.toFixed(1)} cm/m` : '--' }}
+              {{
+                pred.ready
+                  ? `${pred.waterRatePerMin >= 0 ? '+' : ''}${pred.waterRatePerMin.toFixed(1)} cm/m`
+                  : '--'
+              }}
             </div>
             <small class="text-muted">
               {{
@@ -218,7 +173,7 @@ function exportCsv() {
       <div class="card-body">
         <div class="row g-3">
           <div v-for="rec in pred.recommendations" :key="rec.category" class="col-md-4">
-            <div class="card h-100 border-2" :class="borderClass(rec.severity)">
+            <div class="card h-100 border-2" :class="styleFor(rec.severity).border">
               <div class="card-body d-flex flex-column justify-content-between gap-2">
                 <div>
                   <div class="d-flex justify-content-between align-items-center mb-2">
@@ -226,7 +181,7 @@ function exportCsv() {
                       <i class="bi me-1" :class="iconByCategory[rec.category]"></i>
                       {{ rec.category }}
                     </span>
-                    <span class="badge" :class="badgeClass(rec.severity)">
+                    <span class="badge" :class="styleFor(rec.severity).badge">
                       {{ rec.severity.toUpperCase() }}
                     </span>
                   </div>
@@ -238,7 +193,7 @@ function exportCsv() {
                   v-if="rec.command"
                   type="button"
                   class="btn btn-sm w-100 mt-2"
-                  :class="btnClass(rec.severity)"
+                  :class="styleFor(rec.severity).btn"
                   @click="store.updateControl(rec.command)"
                 >
                   <i class="bi bi-check-circle me-1"></i>{{ rec.actionLabel }}
@@ -252,209 +207,33 @@ function exportCsv() {
 
     <!-- Trend Charts Row -->
     <div class="row g-3">
-      <!-- Ultrasonic Distance Chart -->
       <div class="col-lg-6">
-        <div class="card shadow-sm h-100">
-          <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-            <span>Ultrasonic Distance Trend (cm)</span>
-            <span class="small text-muted">Fit R² = {{ pred.distR2.toFixed(2) }}</span>
-          </div>
-          <div class="card-body">
-            <svg :viewBox="`0 0 ${SVG_W} ${SVG_H}`" class="w-100" style="max-height: 210px">
-              <!-- Threshold Lines -->
-              <line
-                :x1="PAD.left"
-                :x2="SVG_W - PAD.right"
-                :y1="distChart.yPos(THRESHOLDS.LEVEL_1_CM)"
-                :y2="distChart.yPos(THRESHOLDS.LEVEL_1_CM)"
-                stroke="#198754"
-                stroke-dasharray="4 4"
-                stroke-width="1"
-              />
-              <line
-                :x1="PAD.left"
-                :x2="SVG_W - PAD.right"
-                :y1="distChart.yPos(THRESHOLDS.LEVEL_2_CM)"
-                :y2="distChart.yPos(THRESHOLDS.LEVEL_2_CM)"
-                stroke="#ffc107"
-                stroke-dasharray="4 4"
-                stroke-width="1"
-              />
-              <line
-                :x1="PAD.left"
-                :x2="SVG_W - PAD.right"
-                :y1="distChart.yPos(THRESHOLDS.LEVEL_3_CM)"
-                :y2="distChart.yPos(THRESHOLDS.LEVEL_3_CM)"
-                stroke="#dc3545"
-                stroke-dasharray="4 4"
-                stroke-width="1.5"
-              />
-              <text
-                :x="PAD.left - 6"
-                :y="distChart.yPos(THRESHOLDS.LEVEL_3_CM) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#dc3545"
-              >9cm</text>
-              <text
-                :x="PAD.left - 6"
-                :y="distChart.yPos(distChart.hi) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#6c757d"
-              >{{ distChart.hi.toFixed(0) }}</text>
-              <text
-                :x="PAD.left - 6"
-                :y="distChart.yPos(distChart.lo) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#6c757d"
-              >{{ distChart.lo.toFixed(0) }}</text>
-
-              <!-- Now divider -->
-              <line
-                :x1="distChart.nowX"
-                :x2="distChart.nowX"
-                :y1="PAD.top"
-                :y2="SVG_H - PAD.bottom"
-                stroke="#adb5bd"
-                stroke-dasharray="2 3"
-              />
-              <text :x="distChart.nowX" :y="SVG_H - 8" text-anchor="middle" font-size="10" fill="#6c757d">Now</text>
-              <text :x="SVG_W - PAD.right" :y="SVG_H - 8" text-anchor="end" font-size="10" fill="#0d6efd">+60s</text>
-
-              <!-- History & Forecast -->
-              <polyline
-                v-if="distChart.pts.length > 1"
-                :points="distChart.polyline"
-                fill="none"
-                stroke="#0d6efd"
-                stroke-width="2.5"
-              />
-              <circle
-                v-if="distChart.lastPt"
-                :cx="distChart.lastPt.x"
-                :cy="distChart.lastPt.y"
-                r="4"
-                fill="#0d6efd"
-              />
-              <line
-                v-if="distChart.lastPt && distChart.forecastPt"
-                :x1="distChart.lastPt.x"
-                :y1="distChart.lastPt.y"
-                :x2="distChart.forecastPt.x"
-                :y2="distChart.forecastPt.y"
-                stroke="#0d6efd"
-                stroke-width="2"
-                stroke-dasharray="5 4"
-              />
-              <circle
-                v-if="distChart.forecastPt"
-                :cx="distChart.forecastPt.x"
-                :cy="distChart.forecastPt.y"
-                r="4"
-                fill="#fff"
-                stroke="#0d6efd"
-                stroke-width="2"
-              />
-            </svg>
-            <small class="text-muted">
-              Lower distance = higher water level. Dashed red line = 9 cm critical flood gate trigger.
-            </small>
-          </div>
-        </div>
+        <TrendChart
+          title="Ultrasonic Distance Trend (cm)"
+          icon-class="bi-water text-primary"
+          :r2="pred.distR2"
+          :values="distValues"
+          color="#0d6efd"
+          :min-bound="6"
+          :max-bound="15"
+          :forecast-value="pred.ready ? pred.predictedDist60s : null"
+          :thresholds="distThresholds"
+          :caption="`Lower distance = higher water level. Dashed red line = ${THRESHOLDS.LEVEL_3_CM} cm critical flood gate trigger.`"
+        />
       </div>
-
-      <!-- LDR Ambient Light Chart -->
       <div class="col-lg-6">
-        <div class="card shadow-sm h-100">
-          <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-            <span>LDR Light Trend (0–4095)</span>
-            <span class="small text-muted">Fit R² = {{ pred.ldrR2.toFixed(2) }}</span>
-          </div>
-          <div class="card-body">
-            <svg :viewBox="`0 0 ${SVG_W} ${SVG_H}`" class="w-100" style="max-height: 210px">
-              <line
-                :x1="PAD.left"
-                :x2="SVG_W - PAD.right"
-                :y1="ldrChart.yPos(THRESHOLDS.LDR_DARK)"
-                :y2="ldrChart.yPos(THRESHOLDS.LDR_DARK)"
-                stroke="#fd7e14"
-                stroke-dasharray="4 4"
-                stroke-width="1.5"
-              />
-              <text
-                :x="PAD.left - 6"
-                :y="ldrChart.yPos(THRESHOLDS.LDR_DARK) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#fd7e14"
-              >1500</text>
-              <text
-                :x="PAD.left - 6"
-                :y="ldrChart.yPos(ldrChart.hi) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#6c757d"
-              >4095</text>
-              <text
-                :x="PAD.left - 6"
-                :y="ldrChart.yPos(ldrChart.lo) + 4"
-                text-anchor="end"
-                font-size="10"
-                fill="#6c757d"
-              >0</text>
-
-              <line
-                :x1="ldrChart.nowX"
-                :x2="ldrChart.nowX"
-                :y1="PAD.top"
-                :y2="SVG_H - PAD.bottom"
-                stroke="#adb5bd"
-                stroke-dasharray="2 3"
-              />
-              <text :x="ldrChart.nowX" :y="SVG_H - 8" text-anchor="middle" font-size="10" fill="#6c757d">Now</text>
-              <text :x="SVG_W - PAD.right" :y="SVG_H - 8" text-anchor="end" font-size="10" fill="#fd7e14">+60s</text>
-
-              <polyline
-                v-if="ldrChart.pts.length > 1"
-                :points="ldrChart.polyline"
-                fill="none"
-                stroke="#fd7e14"
-                stroke-width="2.5"
-              />
-              <circle
-                v-if="ldrChart.lastPt"
-                :cx="ldrChart.lastPt.x"
-                :cy="ldrChart.lastPt.y"
-                r="4"
-                fill="#fd7e14"
-              />
-              <line
-                v-if="ldrChart.lastPt && ldrChart.forecastPt"
-                :x1="ldrChart.lastPt.x"
-                :y1="ldrChart.lastPt.y"
-                :x2="ldrChart.forecastPt.x"
-                :y2="ldrChart.forecastPt.y"
-                stroke="#fd7e14"
-                stroke-width="2"
-                stroke-dasharray="5 4"
-              />
-              <circle
-                v-if="ldrChart.forecastPt"
-                :cx="ldrChart.forecastPt.x"
-                :cy="ldrChart.forecastPt.y"
-                r="4"
-                fill="#fff"
-                stroke="#fd7e14"
-                stroke-width="2"
-              />
-            </svg>
-            <small class="text-muted">
-              Values below 1500 trigger interior tunnel lights (GPIO 22 & 23).
-            </small>
-          </div>
-        </div>
+        <TrendChart
+          title="LDR Light Trend (0–4095)"
+          icon-class="bi-brightness-alt-high text-warning"
+          :r2="pred.ldrR2"
+          :values="ldrValues"
+          color="#fd7e14"
+          :min-bound="0"
+          :max-bound="4095"
+          :forecast-value="pred.ready ? pred.predictedLdr60s : null"
+          :thresholds="ldrThresholds"
+          :caption="`Values below ${THRESHOLDS.LDR_DARK} trigger interior tunnel lights (${PIN_LABELS.LIGHTS}).`"
+        />
       </div>
     </div>
 

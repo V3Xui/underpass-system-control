@@ -1,5 +1,7 @@
-require("dotenv").config();
 const mqtt = require("mqtt");
+function formatTelemetry(rawText) {
+  return { ...JSON.parse(rawText), updatedAt: new Date().toISOString() };
+}
 
 const TOPIC_BASE = process.env.TOPIC_BASE || "pup/cpe/underpass";
 const url = `mqtts://${process.env.MQTT_HOST}:${process.env.MQTT_PORT || 8883}`;
@@ -33,7 +35,7 @@ function start() {
     const text = payload.toString();
     if (topic === topics.telemetry) {
       try {
-        store.latest = { ...JSON.parse(text), updatedAt: new Date().toISOString() };
+        store.latest = formatTelemetry(text);
       } catch (_) {}
     }
     if (topic === topics.status) {
@@ -85,4 +87,4 @@ async function readRetained(topic, waitMs = 2500) {
   }
 }
 
-module.exports = { start, publishCommand, readRetained, store, topics };
+module.exports = { start, publishCommand, readRetained, formatTelemetry, store, topics };
